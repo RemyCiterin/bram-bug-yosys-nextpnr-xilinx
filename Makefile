@@ -10,111 +10,9 @@ LIB = \
 			simulation/pll_nexys_video.v \
 			Verilog/*.v
 
-DDR3 =
-
 .PHONY: compile
 compile:
 	cabal run blarney-test -- --enable-name-prop
-
-.PHONY: formal
-formal:
-	cabal run blarney-test -- --formal
-
-.PHONY: test
-test:
-	riscv32-none-elf-objcopy --strip-debug -O ihex zig/zig-out/bin/kernel.elf Mem.ihex
-	riscv32-none-elf-objcopy --strip-debug -O binary zig/zig-out/bin/user.elf zig/src/user.bin
-	./ihex-to-img.py Mem.ihex hex 2147483648 4 1000000 1 > Mem.hex
-	riscv32-none-elf-objdump zig/zig-out/bin/kernel.elf -S > zig/kernel.asm
-	riscv32-none-elf-objdump zig/zig-out/bin/user.elf -S > zig/user.asm
-
-.PHONY: test_xv6
-test_xv6:
-	riscv32-none-elf-objcopy --strip-debug -O ihex xv6-rv32/kernel/kernel Mem.ihex
-	./ihex-to-img.py Mem.ihex hex 2147483648 4 10000000 1 > Mem.hex
-
-.PHONY: test_rust
-test_rust:
-	riscv32-none-elf-objcopy --strip-debug -O binary \
-		user/target/riscv32ima-unknown-none-elf/release/user \
-		kernel/src/user.bin
-	riscv32-none-elf-objcopy --strip-debug -O ihex \
-		kernel/target/riscv32ima-unknown-none-elf/release/kernel Mem.ihex
-	./ihex-to-img.py Mem.ihex hex 2147483648 4 1000000 1 > Mem.hex
-	riscv32-none-elf-objdump kernel/target/riscv32ima-unknown-none-elf/release/kernel -S > kernel/kernel.asm
-	riscv32-none-elf-objdump \
-		user/target/riscv32ima-unknown-none-elf/release/user \
-		-S > user/user.asm
-
-.PHONY: test_bootloader
-test_bootloader:
-	riscv32-none-elf-objcopy --strip-debug -O ihex \
-		bootloader/target/riscv32ima-unknown-none-elf/release/bootloader Mem.ihex
-	./ihex-to-img.py Mem.ihex hex 2147483648 4 50000 1 > Mem.hex
-	riscv32-none-elf-objdump bootloader/target/riscv32ima-unknown-none-elf/release/bootloader -D > bootloader/bootloader.asm
-
-.PHONY: test_gpu
-test_gpu:
-	riscv32-none-elf-objcopy --strip-debug -O ihex \
-		gpu_firmware/build/gpu_firmware.elf Mem.ihex
-	./ihex-to-img.py Mem.ihex hex 2147483648 4 1000000 1 > IMem.hex
-	./ihex-to-img.py Mem.ihex hex 2147483648 16 1000000 1 > DMem.hex
-	riscv32-none-elf-objdump gpu_firmware/build/gpu_firmware.elf -D \
-		> gpu_firmware/firmware.asm
-
-.PHONY: qemu
-qemu:
-	qemu-system-riscv32 \
-  	-M virt -serial stdio -display \
-  	none -m 1024M -bios none \
-  	-kernel zig/zig-out/bin/kernel.elf \
-  	-cpu rv32,pmp=false
-
-.PHONY: qemu_rust
-qemu_rust:
-	qemu-system-riscv32 \
-  	-M virt -serial stdio -display \
-  	none -m 1024M -bios none \
-  	-kernel kernel/target/riscv32ima-unknown-none-elf/release/kernel \
-  	-cpu rv32,pmp=false
-
-.PHONY: yosys_ulx3s
-yosys_ulx3s:
-	sed -i '/$$finish/d' Verilog/Core.v
-	yosys \
-		-DULX3S -q -p "synth_ecp5 -abc9 -abc2 -top mkTopULX3S -json ./build/mkTop.json" \
-		$(LIB)
-
-.PHONY: nextpnr_ulx3s
-nextpnr_ulx3s:
-	nextpnr-ecp5 --force --timing-allow-fail --json ./build/mkTop.json --lpf ulx3s.lpf \
-		--textcfg ./build/mkTop_out.config --85k --freq 25 --package CABGA381
-
-.PHONY: ecppack
-ecppack:
-	ecppack --compress --svf-rowsize 100000 --svf ./build/mkTop.svf \
-		./build/mkTop_out.config ./build/mkTop.bit
-
-.PHONY: prog_ulx3s
-prog_ulx3s:
-	sudo fujprog build/mkTop.bit -t
-
-.PHONY: ulx3s
-ulx3s: yosys_ulx3s nextpnr_ulx3s ecppack prog_ulx3s
-
-.PHONY: verilator
-verilator: compile
-	make -C simulation all
-	stdbuf -o0 -i0 ./sim
-
-.PHONY: simulate
-simulate:
-	iverilog -s top_sim src/SimTop.v simulation/mt48lc16m16a2.v simulation/BlockRAMDual.v Verilog/*.v -o Verilog/SimTop.vvp
-	vvp Verilog/SimTop.vvp
-
-.PHONY: run
-run:
-	stdbuf -o0 -i0 ./sim
 
 .PHONY: clean
 clean:
@@ -133,18 +31,19 @@ pnrclean:
 program:
 	sudo openFPGALoader --board nexysVideo --bitstream build/mkTop.bit
 
-.PHONY: yosys
-yosys:
-	sed -i '/$$finish/d' Verilog/Core.v
-	# sed -i '/$$write/d' Verilog/TestCore.v
-	# sed -i '/$$write/d' Verilog/Uart.v
-	# sed -i '/$$write/d' Verilog/TestSpi.v
-	# sed -i '/$$write/d' Verilog/TestDDR3.v
-	sed -i 's|$$write (.*);||g' Verilog/Core.v
-	sed -i 's|$$finish;||g' Verilog/Core.v
+.PHONY: yosys_minimal
+yosys_minimal:
 	yosys -q -p \
-		"synth_xilinx -edif build/mkTop.edif -flatten -abc9 -arch xc7 -top mkTop2" \
-		$(LIB) $(DDR3)
+		"synth_xilinx -flatten -abc9 -arch xc7 -top mkTop2; write_json build/mkTop.json" \
+		$(LIB)
+	./filter_scopeinfo.py
+
+.PHONY: yosys_dump
+yosys_dump:
+	yosys -q -p \
+		"synth_xilinx -flatten -abc9 -arch xc7 -top mkTop; write_json build/mkTop.json" \
+		$(LIB)
+	./filter_scopeinfo.py
 
 # The chip database only needs to be generated once
 # that is why we don't clean it with make clean
