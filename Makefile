@@ -143,7 +143,7 @@ yosys:
 	sed -i 's|$$write (.*);||g' Verilog/Core.v
 	sed -i 's|$$finish;||g' Verilog/Core.v
 	yosys -q -p \
-		"synth_xilinx -flatten -abc9 -arch xc7 -top mkTop; write_json build/mkTop.json" \
+		"synth_xilinx -edif build/mkTop.edif -flatten -abc9 -arch xc7 -top mkTop2" \
 		$(LIB) $(DDR3)
 
 # The chip database only needs to be generated once

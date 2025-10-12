@@ -6,12 +6,12 @@ module mkTop2 (
   output [7:0] led
 );
 
-  wire [31:0] DO;
+  reg [31:0] DO;
 
   BlockRAM#(
     .ADDR_WIDTH(12),
     .DATA_WIDTH(32),
-    .INIT_FILE("Mem.hex")
+    .INIT_FILE("Mem.mem")
   ) blockRAM (
     .CLK(clk100mhz),
     .DI(32'hxxxxxxxx),
@@ -22,4 +22,8 @@ module mkTop2 (
   );
 
   assign led = DO[23:16];
+
+  always @(posedge clk100mhz) begin
+    DO <= DO+1;
+  end
 endmodule
