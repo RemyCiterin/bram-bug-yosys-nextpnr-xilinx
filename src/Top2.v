@@ -23,7 +23,4 @@ module mkTop2 (
 
   assign led = DO[23:16];
 
-  always @(posedge clk100mhz) begin
-    DO <= DO+1;
-  end
 endmodule
